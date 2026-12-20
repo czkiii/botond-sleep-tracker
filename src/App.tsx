@@ -1,3 +1,5 @@
+import { getSleepStartTime, quickSleepStartMinutes } from './quickSleepStart'
+import type { QuickSleepStartMinutes } from './quickSleepStart'
 import { PdfExportDialog } from './PdfExportDialog'
 import { pdfCopy } from './pdfCopy'
 import { Modal } from './Modal'
@@ -182,7 +184,17 @@ export default function App({ writeAccess = 'writer' }: { writeAccess?: WriteAcc
 
   const current = useMemo(() => activeSessions.find((session) => !session.endTime) ?? null, [activeSessions])
   const updateSessions = (sessions: SleepSession[]) => setData((previous) => ({ ...previous, sessions }))
-  const startNow = () => { if (!current) { const startedAt = Date.now(); setNow(startedAt); updateSessions([createSession(activeChild.id, new Date(startedAt).toISOString()), ...data.sessions]) } }
+  const startSleep = (minutesAgo: QuickSleepStartMinutes = 0) => {
+    const tappedAt = Date.now()
+    const childId = activeChild.id
+    const startedAt = getSleepStartTime(data.sessions, childId, tappedAt, minutesAgo)
+    if (startedAt === null) return
+    const session = createSession(childId, new Date(startedAt).toISOString())
+    setNow(tappedAt)
+    setData((previous) => getSleepStartTime(previous.sessions, childId, tappedAt, minutesAgo) === null
+      ? previous
+      : { ...previous, sessions: [session, ...previous.sessions] })
+  }
   const endNow = () => {
     if (!current) return
     const endTime = new Date().toISOString()
@@ -222,7 +234,7 @@ export default function App({ writeAccess = 'writer' }: { writeAccess?: WriteAcc
 
   return <div className="app-shell">
     <main className="app-main">
-      {page === 'today' && <TodayPage data={data} child={activeChild} sessions={activeSessions} now={now} locale={locale} current={current} onSelectChild={(childId) => setData((previous) => ({ ...previous, settings: { ...previous.settings, activeChildId: childId } }))} onStart={startNow} onEnd={endNow} onAdjustStart={adjustCurrentStart} onOpenEditor={openEditor} onHistory={() => setPage('history')} onSettings={() => setPage('settings')} />}
+      {page === 'today' && <TodayPage data={data} child={activeChild} sessions={activeSessions} now={now} locale={locale} current={current} onSelectChild={(childId) => setData((previous) => ({ ...previous, settings: { ...previous.settings, activeChildId: childId } }))} onStart={startSleep} onEnd={endNow} onAdjustStart={adjustCurrentStart} onOpenEditor={openEditor} onHistory={() => setPage('history')} onSettings={() => setPage('settings')} />}
       {page === 'history' && <HistoryPage now={now} sessions={activeSessions} locale={locale} onEdit={openEditor} onDelete={deleteSession} onNew={() => openEditor('new')} />}
       {page === 'stats' && <StatsPage sessions={activeSessions} locale={locale} childName={activeChild.name} productPlan={previewPlan} premiumInsightsAvailable={accountAuthEnabled ? Boolean(accountAccess?.features.includes('FAMILY_PLUS_INSIGHTS') && (!accountAccess.offlineUntil || now < accountAccess.offlineUntil)) : internalPreview && canUsePremiumInsights(previewPlan)} onPreviewPlanChange={internalPreview ? setPreviewPlan : undefined} />}
       {page === 'settings' && <SettingsPage data={data} setData={setData} onBack={() => setPage('today')}
@@ -304,7 +316,7 @@ function StorageRecoveryScreen({ error, locale, onRecovered }: { error: DataStor
   </section></main></div>
 }
 
-function TodayPage({ data, child, sessions, now, locale, current, onSelectChild, onStart, onEnd, onAdjustStart, onOpenEditor, onHistory, onSettings }: { data: AppData; child: ChildProfile; sessions: SleepSession[]; now: number; locale: Locale; current: SleepSession | null; onSelectChild: (childId: string) => void; onStart: () => void; onEnd: () => void; onAdjustStart: (minutes: number) => void; onOpenEditor: (value: SleepSession | 'new') => void; onHistory: () => void; onSettings: () => void }) {
+function TodayPage({ data, child, sessions, now, locale, current, onSelectChild, onStart, onEnd, onAdjustStart, onOpenEditor, onHistory, onSettings }: { data: AppData; child: ChildProfile; sessions: SleepSession[]; now: number; locale: Locale; current: SleepSession | null; onSelectChild: (childId: string) => void; onStart: (minutesAgo?: QuickSleepStartMinutes) => void; onEnd: () => void; onAdjustStart: (minutes: number) => void; onOpenEditor: (value: SleepSession | 'new') => void; onHistory: () => void; onSettings: () => void }) {
   const todays = todaySessions(sessions, new Date(now)).sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())
   const yesterdayStart = new Date(now); yesterdayStart.setHours(0, 0, 0, 0); yesterdayStart.setDate(yesterdayStart.getDate() - 1)
   const yesterdayEnd = new Date(yesterdayStart); yesterdayEnd.setDate(yesterdayEnd.getDate() + 1)
@@ -322,8 +334,15 @@ function TodayPage({ data, child, sessions, now, locale, current, onSelectChild,
     <header className="compact-header"><div className="header-copy"><div className="child-header-line"><ChildAvatar child={child} className="child-avatar" />{data.children.length > 1 ? <select aria-label={t(locale, 'chooseChild')} className="child-switcher" value={child.id} onChange={(event) => onSelectChild(event.target.value)}>{data.children.map((item) => <option key={item.id} value={item.id}>{item.name || t(locale, 'unnamedChild')}</option>)}</select> : <strong className="single-child-name">{child.name || t(locale, 'unnamedChild')}</strong>}</div><div className="date-label">{formatDateHeader(new Date(now), locale)}</div><div className="daily-summary">{t(locale, 'todaySoFar')} <strong>{formatDuration(total, locale)}</strong> {t(locale, 'sleepNoun')}</div></div><button className="icon-button" aria-label={t(locale, 'settings')} onClick={onSettings}><Icon name="settings" size={18} /></button></header>
     <details className="diary-totals-policy"><summary>{t(locale, 'diaryTotalsTitle')}</summary><p>{t(locale, 'diaryTotalsPolicy')}</p></details>
     <div className={`status-orb ${current ? 'sleeping' : 'awake'}`}><div className="orb-content"><div className="orb-status">{current ? t(locale, 'sleeping') : t(locale, 'awake')}</div><div className="orb-time">{formatTimer(elapsed)}</div><div className="orb-sub">{current ? `${t(locale, 'fellAsleep')} ${formatTime(current.startTime, locale)}` : lastCompleted ? `${t(locale, 'wokeUp')} ${formatTime(lastCompleted.endTime!, locale)}` : t(locale, 'noPreviousWake')}</div></div></div>
-    <button className="primary-action" onClick={current ? onEnd : onStart}><Icon name={current ? 'sun' : 'moon'} size={20} /><span>{current ? t(locale, 'wokeUp') : t(locale, 'fellAsleep')}</span></button>
+    <button className="primary-action" onClick={current ? onEnd : () => onStart()}><Icon name={current ? 'sun' : 'moon'} size={20} /><span>{current ? t(locale, 'wokeUp') : t(locale, 'fellAsleep')}</span></button>
     {current && <div className="quick-correction"><span>{t(locale, 'startedEarlier')}</span>{[5, 10, 15].map((minutes) => <button key={minutes} onClick={() => onAdjustStart(-minutes)}>−{minutes}</button>)}<button className="custom-correction" onClick={() => onOpenEditor(current)}>{t(locale, 'customTime')}</button></div>}
+    {!current && <div className="quick-correction quick-start" role="group" aria-label={t(locale, 'startedEarlier')}>
+      <span>{t(locale, 'startedEarlier')}</span>
+      {quickSleepStartMinutes.map((minutes) => <button key={minutes} type="button"
+        aria-label={t(locale, 'quickSleepStart', { count: minutes })}
+        disabled={getSleepStartTime(sessions, child.id, now, minutes) === null}
+        onClick={() => onStart(minutes)}>−{minutes}</button>)}
+    </div>}
     {showLongSleepReminder && <div className="sleep-warning-card"><strong>{t(locale, 'stillSleepingQuestion')}</strong><span>{t(locale, 'longSleepReminderText')}</span></div>}
     {visibleQualityWarning && <button className="quality-warning-card" onClick={() => onOpenEditor(sessions.find((session) => visibleQualityWarning.sessionIds.includes(session.id)) ?? 'new')}><span className="quality-warning-icon" aria-hidden="true">!</span><span className="quality-warning-copy"><strong>{t(locale, qualityIssueTranslationKey(visibleQualityWarning.kind))}</strong><small>{t(locale, 'tapToFix')}</small></span><span className="quality-warning-arrow" aria-hidden="true">›</span></button>}
     <button className="text-action" onClick={() => onOpenEditor(current ?? 'new')}>{t(locale, 'manualEntry')}</button>

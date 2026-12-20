@@ -230,6 +230,8 @@ svg { display: block; }
 .quick-correction > span { width: 100%; color: var(--muted); font-size: 11px; text-align: center; }
 .quick-correction button { min-width: 42px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 11px; color: #a9d2fb; background: rgba(50, 102, 157, .15); font-size: 12px; font-weight: 720; }
 .quick-correction .custom-correction { min-width: auto; color: #84b9ed; }
+.quick-start button { min-width: 44px; min-height: 44px; }
+.quick-start button:disabled { opacity: .45; cursor: default; }
 .sleep-warning-card { width: var(--cta-width); margin: 2px auto 0; padding: 11px 13px; display: grid; gap: 4px; border: 1px solid rgba(255, 198, 105, .2); border-radius: 14px; color: #ffe2ad; background: rgba(104, 67, 16, .18); text-align: left; }
 .sleep-warning-card span { color: #c9b38c; font-size: 11px; line-height: 1.4; }
 .quality-warning-card { width: var(--cta-width); margin: 2px auto 0; min-height: 48px; padding: 8px 10px; display: grid; grid-template-columns: 26px minmax(0, 1fr) 12px; align-items: center; gap: 9px; border: 1px solid rgba(255, 151, 130, .18); border-radius: 13px; color: #ffc0b2; background: rgba(101, 43, 33, .14); text-align: left; }
